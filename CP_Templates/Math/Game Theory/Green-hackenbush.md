@@ -1,93 +1,169 @@
-# ICPC Cheat‑Sheet — Fusion & Colon Principles (very short)
+# **ICPC Cheat-Sheet — Green Hackenbush**
 
-**Fusion Principle**
+## **Fusion Principle**
 
-* If two adjacent vertices `u,v` lie on the same cycle (≥2 distinct paths between them) then **contracting** them preserves the Grundy number **for structural games only**.
-* If moves depend on per-vertex state (weights, tokens, colors, costs) verify fusion preserves move-equivalence before using it.
+- Vertices belonging to the same cycle can be fused without changing the Grundy number in standard Green Hackenbush.
+- Self-loops contribute `1` each through XOR.
+- If moves depend on additional vertex states (weights, tokens, colors, costs), verify move-equivalence before applying fusion.
 
-**Colon Principle (trees)**
+## **Colon Principle (Trees)**
 
-* For the standard "cut-a-subtree / play-inside-subtree" game on a rooted tree:
+For a rooted tree where a move cuts an edge and removes the disconnected subtree:
 
 ```
-G(u) = ⊕_{v child of u} ( G(v) + 1 )
+G(u) = XOR over children v of (G(v) + 1)
 G(leaf) = 0
 ```
 
-**Quick proof idea:** each child contributes `G(v)+1` (cut or play inside); mex/bitwise argument yields the xor.
-
-**Fast C++ snippet (root at 0)**
-
-```cpp
-int dfs(int u,int p,const vector<vector<int>>& adj){
-    int g=0;
-    for(int v: adj[u]) if(v!=p) g ^= (dfs(v,u,adj) + 1);
+```
+int dfs(int u, int p){
+    int g = 0;
+    for(auto v : adj[u])
+        if(v != p) g ^= (dfs(v,u) + 1);
     return g;
 }
-// call dfs(root,-1,adj)
 ```
 
-**Usage tips**
+## **Vertex-cut → Edge-cut**
 
-* Simplify cycles by fusion (when valid), then run DFS from root computing `G(u)`.
-* For weighted variants, state the exact weight→contribution rule before applying.
+Treat removing a vertex as cutting its incoming edge.
 
-*End — concise for contest use.*
-
-**Vertex-cut → Edge-cut (rooted trees)**
-
-```cpp
-int dfs(int u,int p,const vector<vector<int>>& adj){
-    int g=0;
-    for(int v: adj[u]) if(v!=p) g ^= dfs(v,u,adj);
-    return (g + 1);
+```
+int dfs(int u, int p){
+    int g = 0;
+    for(auto v : adj[u])
+        if(v != p) g ^= dfs(v,u);
+    return g + 1;
 }
 ```
 
-*Use this edge-cut style DFS when treating vertex-cuts as edge-cuts in rooted trees.*
+Includes the possibility of removing `u` itself.
 
-**Weighted tree rule**
+## **Weighted Edges**
+
+For `w` parallel edges between two vertices:
 
 ```
-G(u) = ⊕_{v child of u} (
-    w(u,v) == 1   → G(v) + 1,
-    w(u,v)  > 1 && odd → G(v) ^ 1,
-    w(u,v)  > 1 && even → G(v)
-)
+w == 1       → G(v) + 1
+w > 1, odd   → G(v) ^ 1
+w > 1, even  → G(v)
 ```
 
-**C++ snippet**
+```
+ll get(ll g, ll w){
+    if(w == 1) return g + 1;
+    return g ^ (w & 1LL);
+}
 
-```cpp
-long long dfs(int u,int p){
-    long long x=0;
-    for(auto [v,w]: adj[u]) if(v!=p){
-        long long child = sg(v,u);
-        if(w==1) x ^= (child + 1);      // w = 1
-        else if((w & 1LL) == 0) x ^= child; // w > 1 even
-        else x ^= (child ^ 1LL);        // w > 1 odd
+ll dfs(int u, int p){
+    ll g = 0;
+    for(auto [v,w] : adj[u])
+        if(v != p) g ^= get(dfs(v,u),w);
+    return g;
+}
+```
+
+## **Weighted Nodes**
+
+A move decreases a vertex's weight by exactly `1`. When its weight becomes zero, its entire subtree is removed.
+
+Treat `w[v]` as the weight of its incoming edge.
+
+```
+ll get(ll g, ll w){
+    if(w == 1) return g + 1;
+    return g ^ (w & 1LL);
+}
+
+ll dfs(int u, int p){
+    ll g = 0;
+    for(auto v : adj[u])
+        if(v != p) g ^= get(dfs(v,u),w[v]);
+    return g;
+}
+```
+
+- Permanent root: `dfs(root,-1)`
+- Removable root: `get(dfs(root,-1),w[root])`
+
+## **Weighted Nodes — Rerooting DP (All Roots)**
+
+Calculate the Grundy number for every possible root in \\(O(n)\\).
+
+```
+vector<int> adj[N];
+ll w[N], dp[N], ans[N];
+
+ll get(ll g, ll w){
+    if(w == 1) return g + 1;
+    return g ^ (w & 1LL);
+}
+
+void dfs(int u, int p){
+    dp[u] = 0;
+    for(auto v : adj[u]){
+        if(v == p) continue;
+        dfs(v,u);
+        dp[u] ^= get(dp[v],w[v]);
     }
-    return x;
+}
+
+void reroot(int u, int p, ll up){
+    ans[u] = dp[u] ^ up;
+    for(auto v : adj[u]){
+        if(v == p) continue;
+        ll other = ans[u] ^ get(dp[v],w[v]);
+        reroot(v,u,get(other,w[u]));
+    }
 }
 ```
 
-*Handles edge weights according to parity rule; use in weighted tree Grundy computations.**
-
-
-
-Got it! Here's a clean way to add your `S(G)` note to your ICPC cheat-sheet README, keeping the formatting consistent with the rest of your notes:
-
-------
-
-## Subgraph / Move Set Grundy (S(G))
-
-For a game with move set `S(G)` from graph `G`:
-
 ```
-F_t(G) = mex( { F_{t-1}(G) } ∪ { F_t(g') : g' in S(G) } ),   t>1
-F_1(G) = mex( { 0 } ∪ { F_1(g') : g' in S(G) } )
+dfs(1,-1);
+reroot(1,-1,0);
 ```
 
-- `S(G)` = set of all reachable subgraphs (or moves) from `G`.
-- `F_t(G)` = Grundy number at turn `t`.
-- `mex(...)` = minimum excluded non-negative integer.
+**Definitions:**
+
+- `dp[u]`: Grundy number of the subtree of `u`.
+- `up`: contribution from outside the subtree.
+- `ans[u]`: Grundy number of the entire tree rooted at `u`.
+- `get(ans[u],w[u])`: answer if the root itself is removable.
+
+**Transition:**
+
+```
+ans[u] = dp[u] ^ up
+other  = ans[u] ^ get(dp[v], w[v])
+up[v]  = get(other, w[u])
+```
+
+For weighted edges instead of weighted nodes, use the weight of edge `(u,v)` in both `get()` calls in the rerooting transition.
+
+**Time:** \\(O(n)\\).
+
+**Space:** \\(O(n)\\).
+
+## **Subgraph / Move Set Grundy — S(G)**
+
+For a game with move set `S(G)` and an additional permitted transition from state `t` to `t-1`:
+
+```
+F_t(G) = mex({F_{t-1}(G)} ∪ {F_t(g') : g' ∈ S(G)})
+
+F_1(G) = mex({0} ∪ {F_1(g') : g' ∈ S(G)})
+```
+
+- `S(G)`: set of reachable subgraphs.
+- `F_t(G)`: Grundy number at state `t`.
+- `mex(S)`: minimum excluded non-negative integer.
+
+This recurrence assumes the additional transition is a legal move, not simply the passage of a turn.
+
+## **Winner**
+
+```
+cout << (grundy ? "Alice" : "Bob") << '\n';
+```
+
+**Important:** The weighted parity rule applies to parallel edges or unit-decrement vertex weights, not arbitrary weight reductions or edges representing chains of length `w`.
